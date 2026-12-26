@@ -1,0 +1,96 @@
+From: nopvi <nopnophelo@gmail.com>
+Subject: [PATCH] apparmor: complete DFA out-of-band backport for 5.4
+
+The vendor tree validates out-of-band DFA transitions but is missing the
+header field and unpack setup that provide them, and calls the newer
+kfree_sensitive() helper. Restore the missing pieces and use kzfree().
+
+---
+diff -ruN a/security/apparmor/include/match.h b/security/apparmor/include/match.h
+--- a/security/apparmor/include/match.h	2026-12-27 02:05:01.409041401 +0700
++++ b/security/apparmor/include/match.h	2026-12-27 02:05:01.434060751 +0700
+@@ -37,6 +37,10 @@
+ 
+ #define YYTH_MAGIC	0x1B5E783D
+ #define YYTH_FLAG_DIFF_ENCODE	1
++#define YYTH_FLAG_OOB_TRANS	2
++#define YYTH_FLAGS (YYTH_FLAG_DIFF_ENCODE | YYTH_FLAG_OOB_TRANS)
++
++#define MAX_OOB_SUPPORTED	1
+ 
+ struct table_set_header {
+ 	u32 th_magic;		/* YYTH_MAGIC */
+@@ -94,6 +98,7 @@
+ struct aa_dfa {
+ 	struct kref count;
+ 	u16 flags;
++	u32 max_oob;
+ 	struct table_header *tables[YYTD_ID_TSIZE];
+ };
+ 
+@@ -127,6 +132,8 @@
+ 			  const char *str);
+ unsigned int aa_dfa_next(struct aa_dfa *dfa, unsigned int state,
+ 			 const char c);
++unsigned int aa_dfa_outofband_transition(struct aa_dfa *dfa,
++					 unsigned int state);
+ unsigned int aa_dfa_match_until(struct aa_dfa *dfa, unsigned int start,
+ 				const char *str, const char **retpos);
+ unsigned int aa_dfa_matchn_until(struct aa_dfa *dfa, unsigned int start,
+diff -ruN a/security/apparmor/match.c b/security/apparmor/match.c
+--- a/security/apparmor/match.c	2026-12-27 02:05:01.407762479 +0700
++++ b/security/apparmor/match.c	2026-12-27 02:05:01.434143879 +0700
+@@ -345,9 +345,11 @@
+ 		goto fail;
+ 
+ 	dfa->flags = ntohs(*(__be16 *) (data + 12));
+-	if (dfa->flags != 0 && dfa->flags != YYTH_FLAG_DIFF_ENCODE)
++	if (dfa->flags & ~YYTH_FLAGS)
+ 		goto fail;
+ 
++	dfa->max_oob = 1;
++
+ 	data += hsize;
+ 	size -= hsize;
+ 
+@@ -545,6 +547,23 @@
+ 
+ 	return state;
+ }
++
++unsigned int aa_dfa_outofband_transition(struct aa_dfa *dfa, unsigned int state)
++{
++	u16 *def = DEFAULT_TABLE(dfa);
++	u32 *base = BASE_TABLE(dfa);
++	u16 *next = NEXT_TABLE(dfa);
++	u16 *check = CHECK_TABLE(dfa);
++	u32 b = (base)[(state)];
++
++	if (!(b & MATCH_FLAG_OOB_TRANSITION))
++		return DFA_NOMATCH;
++
++	/* No equivalence class remapping for out-of-band transitions */
++	match_char(state, def, base, next, check, -1);
++
++	return state;
++}
+ 
+ /**
+  * aa_dfa_match_until - traverse @dfa until accept state or end of input
+diff -ruN a/security/apparmor/policy_unpack.c b/security/apparmor/policy_unpack.c
+--- a/security/apparmor/policy_unpack.c	2026-12-27 02:05:01.410225022 +0700
++++ b/security/apparmor/policy_unpack.c	2026-12-27 02:05:01.434211693 +0700
+@@ -146,10 +146,10 @@
+ 
+ static void do_loaddata_free(struct aa_loaddata *d)
+ {
+-	kfree_sensitive(d->hash);
+-	kfree_sensitive(d->name);
++	kzfree(d->hash);
++	kzfree(d->name);
+ 	kvfree(d->data);
+-	kfree_sensitive(d);
++	kzfree(d);
+ }
+ 
+ void aa_loaddata_kref(struct kref *kref)

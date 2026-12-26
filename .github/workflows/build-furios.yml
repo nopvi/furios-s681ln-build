@@ -38,7 +38,10 @@ jobs:
         run: git -C kernel/BakaSU apply "$GITHUB_WORKSPACE/kernel/.github/patches/bakasu-5.4-kernel.patch"
 
       - name: Patch AppArmor for 5.4
-        run: git -C kernel apply "$GITHUB_WORKSPACE/patches/0001-apparmor-drop-leftover-compressed-policy-code.patch"
+        run: |
+          for patch in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            git -C kernel apply "$patch"
+          done
 
       - name: Install build dependencies
         run: |
