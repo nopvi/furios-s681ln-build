@@ -15,8 +15,10 @@ scripts/config --file out/.config \
 : > .scmversion
 
 make $MAKE_ARGS olddefconfig
+make $MAKE_ARGS syncconfig
 
 grep -qx 'CONFIG_LOCALVERSION=""' out/.config
+grep -qx 'CONFIG_LOCALVERSION=""' out/include/config/auto.conf
 grep -qx '# CONFIG_LOCALVERSION_AUTO is not set' out/.config
 grep -qx 'CONFIG_SECURITY_APPARMOR=y' out/.config
 
