@@ -1,0 +1,110 @@
+{{- $architecture := or .architecture "arm64" -}}
+{{- $username := or .username "furios" -}}
+{{- $password := or .password "1234" -}}
+{{- $hostname := or .hostname "furios" -}}
+
+architecture: {{ $architecture }}
+actions:
+
+  - action: debootstrap
+    description: Bootstrap FuriOS forky
+    suite: forky
+    components:
+      - main
+    mirror: http://debian.furios.io/
+    variant: minbase
+
+  - action: overlay
+    description: Add APT overlay
+    source: apt
+    destination: /
+
+  - action: overlay
+    description: Stage local packages
+    source: packages
+    destination: /tmp/packages
+
+  - action: run
+    chroot: true
+    description: Install APT configuration
+    script: scripts/install-package.sh ca-certificates furios-apt-config furios-apt-config-sync furios-archive-keyring
+
+  - action: run
+    chroot: true
+    description: Clean bootstrap repositories
+    script: scripts/clean-bootstrap-repositories.sh
+
+  - action: run
+    chroot: true
+    description: Configure image build settings
+    script: scripts/build-configuration.sh configure
+
+  - action: run
+    chroot: true
+    description: Install glycin
+    script: scripts/install-package.sh glycin-loaders glycin-thumbnailers libglycin-2-0 libgdk-pixbuf-2.0-0
+
+  - action: run
+    chroot: true
+    description: Install furios-base
+    script: scripts/install-package.sh furios-base
+
+  - action: run
+    chroot: true
+    description: Install kernel, adaptation, and GSI packages
+    script: scripts/install-local-packages.sh /tmp/packages/linux-image-5.4.302-s681ln_5.4.302+furios1_arm64.deb /tmp/packages/adaptation-itel-s681ln_1.0.0_arm64.deb /tmp/packages/android-system-gsi-33.deb
+
+  - action: run
+    chroot: true
+    description: Set up Android base
+    script: scripts/setup-gsi.sh
+
+  - action: run
+    chroot: true
+    description: Set up default user
+    script: scripts/setup-user.sh {{ $username }} {{ $password }}
+
+  - action: run
+    chroot: true
+    description: Set up system
+    script: scripts/setup-system.sh {{ $hostname }}
+
+  - action: run
+    chroot: true
+    description: Install furios-phosh-full
+    script: scripts/install-package.sh furios-phosh-full
+
+  - action: run
+    chroot: true
+    description: Install phone packages
+    script: scripts/install-package.sh furios-phosh-phone
+
+  - action: run
+    chroot: true
+    description: Install furios-extras
+    script: scripts/install-package.sh furios-extras
+
+  - action: run
+    chroot: true
+    description: Clean phosh
+    script: scripts/clean-phosh.sh
+
+  - action: run
+    chroot: true
+    description: Remove unused packages and clean APT cache
+    command: apt-get -y autoremove --purge && apt-get clean
+
+  - action: run
+    chroot: true
+    description: Remove build configuration
+    script: scripts/build-configuration.sh deconfigure
+
+  - action: run
+    chroot: true
+    description: Remove staged packages
+    command: rm -rf /tmp/packages
+
+  - action: run
+    chroot: false
+    description: Create ext4 rootfs image
+    script: scripts/make-rootfs-image.sh

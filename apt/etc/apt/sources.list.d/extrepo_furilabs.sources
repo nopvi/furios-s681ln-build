@@ -1,0 +1,6 @@
+Architectures: amd64 arm64
+Components: main
+Suites: forky
+Uris: http://production.repo.furios.io/
+Types: deb
+Signed-By: /var/lib/extrepo/keys/furilabs.asc
