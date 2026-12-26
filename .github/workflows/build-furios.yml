@@ -37,6 +37,9 @@ jobs:
       - name: Apply BakaSU 5.4 compatibility patch
         run: git -C kernel/BakaSU apply "$GITHUB_WORKSPACE/kernel/.github/patches/bakasu-5.4-kernel.patch"
 
+      - name: Patch AppArmor for 5.4
+        run: git -C kernel apply "$GITHUB_WORKSPACE/patches/0001-apparmor-drop-leftover-compressed-policy-code.patch"
+
       - name: Install build dependencies
         run: |
           sudo apt-get update

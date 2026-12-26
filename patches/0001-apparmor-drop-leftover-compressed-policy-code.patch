@@ -1,0 +1,103 @@
+From: nopvi <nopnophelo@gmail.com>
+Subject: [PATCH] apparmor: drop leftover compressed policy code
+
+The vendor backport removed compressed policy loading but left parts of
+the rawdata wrapper behind, which breaks builds with
+CONFIG_SECURITY_APPARMOR=y. Finish the removal so policy introspection
+reads directly from aa_loaddata.
+
+---
+ security/apparmor/apparmorfs.c            | 62 +++----------------------------
+ security/apparmor/include/policy_unpack.h |  1 -
+ 2 files changed, 5 insertions(+), 58 deletions(-)
+
+diff --git a/security/apparmor/apparmorfs.c b/security/apparmor/apparmorfs.c
+index c18c0d169f3a..0d88dcb7f2b1 100644
+--- a/security/apparmor/apparmorfs.c
++++ b/security/apparmor/apparmorfs.c
+@@ -67,35 +67,6 @@
+  * support fns
+  */
+ 
+-struct rawdata_f_data {
+-	struct aa_loaddata *loaddata;
+-};
+-
+-#define RAWDATA_F_DATA_BUF(p) (char *)(p + 1)
+-
+-static void rawdata_f_data_free(struct rawdata_f_data *private)
+-{
+-	if (!private)
+-		return;
+-
+-	aa_put_i_loaddata(private->loaddata);
+-	kvfree(private);
+-}
+-
+-static struct rawdata_f_data *rawdata_f_data_alloc(size_t size)
+-{
+-	struct rawdata_f_data *ret;
+-
+-	if (size > SIZE_MAX - sizeof(*ret))
+-		return ERR_PTR(-EINVAL);
+-
+-	ret = kvzalloc(sizeof(*ret) + size, GFP_KERNEL);
+-	if (!ret)
+-		return ERR_PTR(-ENOMEM);
+-
+-	return ret;
+-}
+-
+ /**
+  * aa_mangle_name - mangle a profile name to std profile layout form
+  * @name: profile name to mangle  (NOT NULL)
+@@ -1407,7 +1378,7 @@ static int rawdata_open(struct inode *inode, struct file *file)
+ 
+ static int rawdata_release(struct inode *inode, struct file *file)
+ {
+-	aa_put_loaddata(file->private_data);
++	aa_put_i_loaddata(file->private_data);
+ 
+ 	return 0;
+ }
+@@ -1421,14 +1392,6 @@ static int rawdata_open(struct inode *inode, struct file *file)
+ 		return -ENOENT;
+ 
+ 	return 0;
+-
+-fail_decompress:
+-	rawdata_f_data_free(private);
+-	return error;
+-
+-fail_private_alloc:
+-	aa_put_i_loaddata(loaddata);
+-	return error;
+ }
+ 
+ static const struct file_operations rawdata_fops = {
+@@ -1508,13 +1471,6 @@ int __aa_fs_create_rawdata(struct aa_ns *ns, struct aa_loaddata *rawdata)
+ 		rawdata->dents[AAFS_LOADDATA_HASH] = dent;
+ 	}
+ 
+-	dent = aafs_create_file("compressed_size", S_IFREG | 0444, dir,
+-				&rawdata->count,
+-				&seq_rawdata_compressed_size_fops);
+-	if (IS_ERR(dent))
+-		goto fail;
+-	rawdata->dents[AAFS_LOADDATA_COMPRESSED_SIZE] = dent;
+-
+ 	dent = aafs_create_file("raw_data", S_IFREG | 0444, dir,
+ 				&rawdata->count, &rawdata_fops);
+ 	if (IS_ERR(dent))
+diff --git a/security/apparmor/include/policy_unpack.h b/security/apparmor/include/policy_unpack.h
+index 09f70b1e4cb0..1b4e033a0e6d 100644
+--- a/security/apparmor/include/policy_unpack.h
++++ b/security/apparmor/include/policy_unpack.h
+@@ -54,7 +54,6 @@ struct aa_load_ent {
+  * @ns: the namespace this loaddata was loaded into
+  * @name:
+  * @size: the size of the data that was loaded
+- * @compressed_size: the size of the data when it is compressed
+  * @revision: unique revision count that this data was loaded as
+  * @abi: the abi number the loaddata uses
+  * @hash: a hash of the loaddata, used to help dedup data
