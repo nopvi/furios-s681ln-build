@@ -21,8 +21,10 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/root/DEBIAN" "$OUT_DIR"
 
+# The vendor modules contain dependency cycles that depmod rejects; modules
+# are loaded by name from the vendor ramdisk modules.load.
 make $MAKE_ARGS -j"$(nproc)" INSTALL_MOD_STRIP=1 \
-  INSTALL_MOD_PATH="$stage/root" modules_install
+  INSTALL_MOD_PATH="$stage/root" DEPMOD=true modules_install
 
 rm -f "$stage/root/lib/modules/$KVER/build" \
       "$stage/root/lib/modules/$KVER/source"
