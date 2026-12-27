@@ -105,7 +105,8 @@ echo "Repacking vendor ramdisk"
   find . -mindepth 1 -printf '%P\0' | LC_ALL=C sort -z |
     cpio --null -o -H newc -R 0:0 --quiet
 ) > "$WORK/vendor_ramdisk.cpio"
-lz4 -l -c "$WORK/vendor_ramdisk.cpio" > "$WORK/vendor_ramdisk00"
+# Match the stock ramdisk compression level (LZ4 HC, level 12).
+lz4 -l -12 -c "$WORK/vendor_ramdisk.cpio" > "$WORK/vendor_ramdisk00"
 rm -f "$WORK/vendor_ramdisk.cpio"
 
 echo "Building vendor_boot.img"
