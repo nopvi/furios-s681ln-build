@@ -7,24 +7,23 @@ die() {
 }
 
 usage() {
-  echo "usage: $0 <Image> <initrd> <modules_root> <stock_boot.img> <stock_vendor_boot.img> <outdir>" >&2
+  echo "usage: $0 <Image> <initrd> <modules_root> <stock_vendor_boot.img> <outdir>" >&2
   exit 1
 }
 
-[[ $# -eq 6 ]] || usage
+[[ $# -eq 5 ]] || usage
 
 IMAGE=$1
 INITRD=$2
 MODULES_ROOT=$3
-STOCK_BOOT=$4
-STOCK_VENDOR_BOOT=$5
-OUTDIR=$6
+STOCK_VENDOR_BOOT=$4
+OUTDIR=$5
 
 KVER=5.4.302
 BOOT_LIMIT=$((64 * 1024 * 1024))
 VENDOR_BOOT_LIMIT=$((100 * 1024 * 1024))
 
-for f in "$IMAGE" "$INITRD" "$STOCK_BOOT" "$STOCK_VENDOR_BOOT"; do
+for f in "$IMAGE" "$INITRD" "$STOCK_VENDOR_BOOT"; do
   [[ -f "$f" && -s "$f" ]] || die "missing or empty input: $f"
 done
 [[ -d "$MODULES_ROOT" ]] || die "missing modules directory: $MODULES_ROOT"
@@ -167,4 +166,5 @@ vendor_size=$(stat -c %s "$OUTDIR/vendor_boot.img")
 (( vendor_size <= VENDOR_BOOT_LIMIT )) || die "vendor_boot.img exceeds 100 MiB partition"
 
 ls -lh "$OUTDIR/boot.img" "$OUTDIR/vendor_boot.img"
+stat -c '%n: %s bytes' "$OUTDIR/boot.img" "$OUTDIR/vendor_boot.img"
 echo "Repacked boot and vendor_boot images with $KVER modules"

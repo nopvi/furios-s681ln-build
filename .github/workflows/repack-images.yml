@@ -1,0 +1,120 @@
+name: Repack FuriOS images
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run ID with kernel and furios-s681ln-images artifacts
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  repack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout build repository
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates cpio curl e2fsprogs kmod lz4
+
+      - name: Install mkbootimg
+        run: |
+          curl -fL --retry 5 --retry-delay 5 -o /tmp/mkbootimg.deb \
+            http://archive.ubuntu.com/ubuntu/pool/universe/a/android-platform-tools/mkbootimg_34.0.5-13ubuntu1_all.deb
+          echo "f468a3f71bc0eba98be33818ed7940db2b8f42a415254283801c822f47021715  /tmp/mkbootimg.deb" | sha256sum -c -
+          mkdir -p /tmp/mkbootimg-pkg
+          dpkg-deb -x /tmp/mkbootimg.deb /tmp/mkbootimg-pkg
+          sudo install -m 0755 \
+            /tmp/mkbootimg-pkg/usr/bin/mkbootimg \
+            /tmp/mkbootimg-pkg/usr/bin/unpack_bootimg \
+            /usr/local/bin/
+          which mkbootimg unpack_bootimg
+
+      - name: Download kernel artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: kernel
+          path: kernel-artifacts
+          run-id: ${{ inputs.run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download existing images artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: furios-s681ln-images
+          path: out
+          run-id: ${{ inputs.run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore cached inputs
+        id: cache-inputs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            vendor/initrd
+            stock/vendor_boot_a.img
+          key: s681ln-repack-inputs-v1
+
+      - name: Download initramfs and stock vendor_boot
+        if: steps.cache-inputs.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p vendor stock
+          curl -fL --retry 5 --retry-delay 5 -o /tmp/initrd.deb \
+            "https://production.repo.furios.io/pool/main/i/initramfs-tools-halium/linux-initramfs-halium-generic_2026.11.25.1+git20261126033407.5c6be29.forky.production_arm64.deb"
+          echo "a1777b2a02621d71c092807cb3290b12544e8b96081bea6dc56feed8bb55efbe  /tmp/initrd.deb" | sha256sum -c -
+          dpkg-deb -x /tmp/initrd.deb vendor/initrd
+          test -s vendor/initrd/usr/lib/aarch64-linux-gnu/halium-generic-initramfs/initrd.img-halium-generic
+          curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o stock/vendor_boot_a.img \
+            https://sourceforge.net/projects/nopsgsi/files/s681ln/vendor_boot_a.img/download
+          echo "88333b17cd4d306c8bd31d7e0c67a18e40af15628673a9aa2ba2029363161cd5  stock/vendor_boot_a.img" | sha256sum -c -
+
+      - name: Save cached inputs
+        if: steps.cache-inputs.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            vendor/initrd
+            stock/vendor_boot_a.img
+          key: s681ln-repack-inputs-v1
+
+      - name: Repack boot and vendor_boot
+        run: |
+          test -s out/rootfs.img
+          rm -rf repack-kernel
+          mkdir -p repack-kernel
+          dpkg-deb -x kernel-artifacts/linux-image-5.4.302-s681ln_5.4.302+furios1_arm64.deb repack-kernel
+          bash scripts/repack_v4.sh \
+            kernel-artifacts/Image \
+            vendor/initrd/usr/lib/aarch64-linux-gnu/halium-generic-initramfs/initrd.img-halium-generic \
+            repack-kernel \
+            stock/vendor_boot_a.img \
+            out
+
+      - name: Verify artifacts
+        run: |
+          ls -lh out/boot.img out/vendor_boot.img out/rootfs.img
+          stat -c '%n: %s bytes' out/boot.img out/vendor_boot.img out/rootfs.img
+          e2fsck -fn out/rootfs.img
+          test "$(stat -c %s out/boot.img)" -le $((64 * 1024 * 1024))
+          test "$(stat -c %s out/vendor_boot.img)" -le $((100 * 1024 * 1024))
+
+      - name: Upload images
+        uses: actions/upload-artifact@v4
+        with:
+          name: furios-s681ln-images
+          path: |
+            out/boot.img
+            out/vendor_boot.img
+            out/rootfs.img
+          if-no-files-found: error

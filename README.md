@@ -39,6 +39,19 @@ The workflow uses the stock slot A images from
 [`nopsgsi/s681ln`](https://sourceforge.net/projects/nopsgsi/files/s681ln/) as
 the `vendor_boot.img` base, so it is tied to the S681LN Android 13 firmware.
 
+### Repacking boot images only
+
+To regenerate `boot.img` and `vendor_boot.img` without rebuilding the kernel,
+packages, or root filesystem, run `repack-images.yml` with the ID of a previous
+successful `build-furios.yml` run:
+
+```sh
+gh workflow run repack-images.yml -R nopvi/furios-s681ln-build -f run_id=<run-id>
+```
+
+The workflow reuses the kernel and `rootfs.img` artifacts from that run and
+uploads an updated `furios-s681ln-images` artifact.
+
 ## Flashing
 
 Back up at least the stock `boot_a`, `vendor_boot_a`, `dtbo_a`, and `vbmeta_a`
