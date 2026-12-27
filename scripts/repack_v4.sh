@@ -28,7 +28,7 @@ for f in "$IMAGE" "$INITRD" "$STOCK_VENDOR_BOOT"; do
 done
 [[ -d "$MODULES_ROOT" ]] || die "missing modules directory: $MODULES_ROOT"
 
-for tool in mkbootimg unpack_bootimg lz4 cpio find sort modinfo cmp sha256sum; do
+for tool in mkbootimg unpack_bootimg lz4 cpio diff find sort modinfo cmp sha256sum; do
   command -v "$tool" >/dev/null || die "missing tool: $tool"
 done
 
@@ -159,6 +159,48 @@ cmp -s "$WORK/vb/bootconfig" "$WORK/verify_vb/bootconfig" ||
   die "vendor_boot.img bootconfig changed"
 cmp -s "$WORK/vendor_ramdisk00" "$WORK/verify_vb/vendor_ramdisk00" ||
   die "vendor_boot.img vendor ramdisk mismatch"
+
+echo "Verifying stock recovery and non-module ramdisk contents"
+extract_ramdisk() {
+  local archive=$1 dest=$2
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  lz4 -dc "$archive" |
+    (cd "$dest" && cpio -idm --quiet --no-preserve-owner --no-absolute-filenames)
+}
+extract_ramdisk "$WORK/vb/vendor_ramdisk00" "$WORK/stock_ramdisk"
+extract_ramdisk "$WORK/verify_vb/vendor_ramdisk00" "$WORK/out_ramdisk"
+
+for path in \
+  init.recovery.common.rc \
+  postinstall \
+  res/images/erasing_text.png \
+  res/images/loop00090.png \
+  system/bin/recovery \
+  system/etc/recovery.fstab \
+  first_stage_ramdisk/fstab.S681LN \
+  lib/modules/modules.load \
+  lib/modules/modules.load.recovery; do
+  [[ -e "$WORK/stock_ramdisk/$path" ]] ||
+    die "stock vendor ramdisk is missing expected path: $path"
+  [[ -e "$WORK/out_ramdisk/$path" ]] ||
+    die "repacked vendor ramdisk lost recovery path: $path"
+done
+
+(cd "$WORK/stock_ramdisk" &&
+  find . -path './lib/modules/*.ko' -prune -o -printf '%P %y %m %l\n' |
+    LC_ALL=C sort) > "$WORK/stock_ramdisk.meta"
+(cd "$WORK/out_ramdisk" &&
+  find . -path './lib/modules/*.ko' -prune -o -printf '%P %y %m %l\n' |
+    LC_ALL=C sort) > "$WORK/out_ramdisk.meta"
+cmp -s "$WORK/stock_ramdisk.meta" "$WORK/out_ramdisk.meta" ||
+  die "non-module vendor ramdisk entries or permissions changed"
+diff -r --no-dereference -x '*.ko' \
+  "$WORK/stock_ramdisk" "$WORK/out_ramdisk" >/dev/null ||
+  die "non-module vendor ramdisk contents changed"
+
+ramdisk_entries=$(find "$WORK/out_ramdisk" -mindepth 1 | wc -l)
+echo "Verified $ramdisk_entries vendor ramdisk entries; recovery files unchanged"
 
 boot_size=$(stat -c %s "$OUTDIR/boot.img")
 vendor_size=$(stat -c %s "$OUTDIR/vendor_boot.img")
