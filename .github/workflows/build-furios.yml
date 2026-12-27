@@ -260,12 +260,23 @@ jobs:
           test "$(stat -c %s out/boot.img)" -le $((64 * 1024 * 1024))
           test "$(stat -c %s out/vendor_boot.img)" -le $((100 * 1024 * 1024))
 
-      - name: Upload images
+      - name: Upload boot image
         uses: actions/upload-artifact@v4
         with:
-          name: furios-s681ln-images
-          path: |
-            out/boot.img
-            out/vendor_boot.img
-            out/rootfs.img
+          name: furios-s681ln-boot
+          path: out/boot.img
+          if-no-files-found: error
+
+      - name: Upload vendor_boot image
+        uses: actions/upload-artifact@v4
+        with:
+          name: furios-s681ln-vendor-boot
+          path: out/vendor_boot.img
+          if-no-files-found: error
+
+      - name: Upload rootfs image
+        uses: actions/upload-artifact@v4
+        with:
+          name: furios-s681ln-rootfs
+          path: out/rootfs.img
           if-no-files-found: error

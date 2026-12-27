@@ -21,19 +21,23 @@ gh workflow run build-furios.yml -R nopvi/furios-s681ln-build
 gh run watch -R nopvi/furios-s681ln-build
 ```
 
-When the run succeeds, download the `furios-s681ln-images` artifact from the
-workflow run or with:
+When the run succeeds, download the three image artifacts from the workflow
+run or with:
 
 ```sh
-gh run download -R nopvi/furios-s681ln-build -n furios-s681ln-images
+gh run download -R nopvi/furios-s681ln-build -n furios-s681ln-boot
+gh run download -R nopvi/furios-s681ln-build -n furios-s681ln-vendor-boot
+gh run download -R nopvi/furios-s681ln-build -n furios-s681ln-rootfs
 ```
 
-The artifact contains:
+The artifacts contain:
 
-- `boot.img` - kernel `Image` plus the FuriOS Halium generic initramfs.
-- `vendor_boot.img` - stock vendor_boot v4 data with matching kernel modules
-  replaced by the newly built 5.4.302 modules.
-- `rootfs.img` - ext4 FuriOS root filesystem.
+- `furios-s681ln-boot` - `boot.img`: kernel `Image` plus the FuriOS Halium
+  generic initramfs.
+- `furios-s681ln-vendor-boot` - `vendor_boot.img`: stock vendor_boot v4 data
+  with matching kernel modules replaced by the newly built 5.4.302 modules.
+  Stock recovery files and `modules.load.recovery` are preserved unchanged.
+- `furios-s681ln-rootfs` - `rootfs.img`: ext4 FuriOS root filesystem.
 
 The workflow uses the stock slot A images from
 [`nopsgsi/s681ln`](https://sourceforge.net/projects/nopsgsi/files/s681ln/) as
@@ -49,8 +53,9 @@ successful `build-furios.yml` run:
 gh workflow run repack-images.yml -R nopvi/furios-s681ln-build -f run_id=<run-id>
 ```
 
-The workflow reuses the kernel and `rootfs.img` artifacts from that run and
-uploads an updated `furios-s681ln-images` artifact.
+The workflow reuses the kernel artifact from that run and uploads updated
+`furios-s681ln-boot` and `furios-s681ln-vendor-boot` artifacts. It does not
+rebuild the kernel, packages, or `rootfs.img`.
 
 ## Flashing
 

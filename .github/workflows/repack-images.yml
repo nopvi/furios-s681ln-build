@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: Run ID with kernel and furios-s681ln-images artifacts
+        description: Run ID with kernel artifact
         required: true
         type: string
 
@@ -23,7 +23,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ca-certificates cpio curl e2fsprogs kmod lz4
+          sudo apt-get install -y ca-certificates cpio curl kmod lz4
 
       - name: Install mkbootimg
         run: |
@@ -43,15 +43,6 @@ jobs:
         with:
           name: kernel
           path: kernel-artifacts
-          run-id: ${{ inputs.run_id }}
-          repository: ${{ github.repository }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Download existing images artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: furios-s681ln-images
-          path: out
           run-id: ${{ inputs.run_id }}
           repository: ${{ github.repository }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -90,7 +81,6 @@ jobs:
 
       - name: Repack boot and vendor_boot
         run: |
-          test -s out/rootfs.img
           rm -rf repack-kernel
           mkdir -p repack-kernel
           dpkg-deb -x kernel-artifacts/linux-image-5.4.302-s681ln_5.4.302+furios1_arm64.deb repack-kernel
@@ -103,18 +93,21 @@ jobs:
 
       - name: Verify artifacts
         run: |
-          ls -lh out/boot.img out/vendor_boot.img out/rootfs.img
-          stat -c '%n: %s bytes' out/boot.img out/vendor_boot.img out/rootfs.img
-          e2fsck -fn out/rootfs.img
+          ls -lh out/boot.img out/vendor_boot.img
+          stat -c '%n: %s bytes' out/boot.img out/vendor_boot.img
           test "$(stat -c %s out/boot.img)" -le $((64 * 1024 * 1024))
           test "$(stat -c %s out/vendor_boot.img)" -le $((100 * 1024 * 1024))
 
-      - name: Upload images
+      - name: Upload boot image
         uses: actions/upload-artifact@v4
         with:
-          name: furios-s681ln-images
-          path: |
-            out/boot.img
-            out/vendor_boot.img
-            out/rootfs.img
+          name: furios-s681ln-boot
+          path: out/boot.img
+          if-no-files-found: error
+
+      - name: Upload vendor_boot image
+        uses: actions/upload-artifact@v4
+        with:
+          name: furios-s681ln-vendor-boot
+          path: out/vendor_boot.img
           if-no-files-found: error
